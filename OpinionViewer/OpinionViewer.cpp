@@ -22,6 +22,7 @@
 #include <iostream>
 #include <QStringList>
 #include <QShortcut>
+#include <QCoreApplication>
 
 #include "../DocParser/DocxParser.h"
 #include "../DocParser/OldDocParser.h"
@@ -210,9 +211,9 @@ void OpinionViewer::setupConnections()
 
 	connect(actAbout, &QAction::triggered, this, [this]() {
 		QMessageBox::about(this, "关于",
-			"<h2>施工图审查意见管理工具 V1.2</h2>"
+			"<h2>施工图审查意见管理工具 V1.4</h2>"
 			"<p><b>Code by:    zaas</b></p>"
-			"<p><b>Date   :20260618</b></p>"
+			"<p><b>Date   :20261216</b></p>"
 			"<hr>"
 			"<p>一款海量工程审查意见的高效剥离、知识库沉淀的工具。</p>"
 		);
@@ -622,8 +623,9 @@ void OpinionViewer::dropEvent(QDropEvent* event) {
 		QString firstPath = droppedPaths.first();
 		QFileInfo fi(firstPath);
 		QString defaultDir = fi.isDir() ? firstPath : fi.absolutePath();
+		QString qtIniPath = QCoreApplication::applicationDirPath() + QDir::separator() + "setting.ini";
+		OpinionCleaner::updateIniDefaultPath(qtIniPath.toStdWString(), defaultDir.toStdWString());
 
-		updateDefaultScanPathInIni(defaultDir);
 		startExtractionThread(collectFilesFromPaths(droppedPaths), firstPath);
 	}
 }
@@ -665,14 +667,31 @@ void OpinionViewer::refreshTableView()
 	performSearch();
 }
 
-void OpinionViewer::onSelectFiles() {
-	QStringList files = QFileDialog::getOpenFileNames(this, "选择审查文件", "", "所有支持格式 (*.docx *.doc *.xlsx *.xls *.txt)");
-	if (!files.isEmpty()) startExtractionThread(collectFilesFromPaths(files), files.first());
+void OpinionViewer::onSelectFiles()
+{
+	QString defaultPath = QString::fromStdWString(OpinionCleaner::getDefaultScanPath());
+	QStringList files = QFileDialog::getOpenFileNames(this, "选择审查文件", defaultPath, "所有支持格式 (*.docx *.doc *.xlsx *.xls *.txt)");
+
+	if (!files.isEmpty())
+	{
+		QString newPath = QFileInfo(files.first()).absolutePath();
+		QString qtIniPath = QCoreApplication::applicationDirPath() + QDir::separator() + "setting.ini";
+		OpinionCleaner::updateIniDefaultPath(qtIniPath.toStdWString(), newPath.toStdWString());
+		startExtractionThread(collectFilesFromPaths(files), files.first());
+	}
 }
 
-void OpinionViewer::onSelectFolder() {
-	QString dir = QFileDialog::getExistingDirectory(this, "选择包含审查文档的文件夹");
-	if (!dir.isEmpty()) startExtractionThread(collectFilesFromPaths(QStringList() << dir), dir);
+void OpinionViewer::onSelectFolder()
+{
+	QString defaultPath = QString::fromStdWString(OpinionCleaner::getDefaultScanPath());
+	QString dir = QFileDialog::getExistingDirectory(this, "选择包含审查文档的文件夹", defaultPath);
+
+	if (!dir.isEmpty())
+	{
+		QString qtIniPath = QCoreApplication::applicationDirPath() + QDir::separator() + "setting.ini";
+		OpinionCleaner::updateIniDefaultPath(qtIniPath.toStdWString(), dir.toStdWString());
+		startExtractionThread(collectFilesFromPaths(QStringList() << dir), dir);
+	}
 }
 
 std::vector<std::wstring> OpinionViewer::collectFilesFromPaths(const QList<QString>& paths) {
@@ -800,48 +819,6 @@ void OpinionViewer::startExtractionThread(const std::vector<std::wstring>& backe
 	);
 
 	watcher->setFuture(future);
-}
-
-void OpinionViewer::updateDefaultScanPathInIni(const QString& newPath)
-{
-	// 1. 读文件：把所有行原封不动灌进 QStringList
-	QFile file("setting.ini");
-	if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
-		return;
-	}
-
-	QStringList lines;
-	QTextStream in(&file);
-#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
-	in.setCodec("UTF-8"); // Qt5 兼容
-#else
-	in.setEncoding(QStringConverter::Utf8); // Qt6 标准
-#endif
-
-	while (!in.atEnd()) {
-		lines.append(in.readLine());
-	}
-	file.close();
-
-	// 2. 写文件：精准狙击目标行，其余行原样吐回
-	if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
-		return;
-	}
-
-	QTextStream out(&file);
-	out.setEncoding(QStringConverter::Utf8);
-	out.setGenerateByteOrderMark(true); // 🚀 核心防线：写入 UTF-8 BOM 头，捍卫底层纯 C++ 引擎的尊严
-
-	for (const QString& line : lines) {
-		// 过滤掉首尾空白后判断，防止前面有空格干扰
-		if (line.trimmed().startsWith("DefaultScanPath=")) {
-			out << "DefaultScanPath=" << newPath << "\n";
-		}
-		else {
-			out << line << "\n";
-		}
-	}
-	file.close();
 }
 
 void OpinionViewer::keyPressEvent(QKeyEvent* event)

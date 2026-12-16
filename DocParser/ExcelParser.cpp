@@ -8,7 +8,8 @@
 #define SAFE_RELEASE(p) { if(p) { (p)->Release(); (p)=NULL; } }
 
 namespace {
-	HRESULT AutoWrap(int autoType, VARIANT* pvResult, IDispatch* pDisp, const wchar_t* ptName, int cArgs...) {
+	HRESULT AutoWrap(int autoType, VARIANT* pvResult, IDispatch* pDisp, const wchar_t* ptName, int cArgs...)
+	{
 		va_list marker;
 		va_start(marker, cArgs);
 		if (!pDisp) return E_FAIL;
@@ -22,14 +23,16 @@ namespace {
 		if (FAILED(hr)) return hr;
 
 		VARIANT* pArgs = new VARIANT[cArgs + 1];
-		for (int i = 0; i < cArgs; i++) {
+		for (int i = 0; i < cArgs; i++)
+		{
 			pArgs[i] = va_arg(marker, VARIANT);
 		}
 
 		dp.cArgs = cArgs;
 		dp.rgvarg = pArgs;
 
-		if (autoType & DISPATCH_PROPERTYPUT) {
+		if (autoType & DISPATCH_PROPERTYPUT)
+		{
 			dp.cNamedArgs = 1;
 			dp.rgdispidNamedArgs = &dispidNamed;
 		}
@@ -40,12 +43,14 @@ namespace {
 		return hr;
 	}
 
-	void ExtractSingleExcel(IDispatch* pSheet, std::vector<std::wstring>& outLines) {
+	void ExtractSingleExcel(IDispatch* pSheet, std::vector<std::wstring>& outLines)
+	{
 		VARIANT resultUsedRange; VariantInit(&resultUsedRange);
 		AutoWrap(DISPATCH_PROPERTYGET, &resultUsedRange, pSheet, L"UsedRange", 0);
 		IDispatch* pUsedRange = resultUsedRange.pdispVal;
 
-		if (pUsedRange) {
+		if (pUsedRange)
+		{
 			VARIANT resultRows; VariantInit(&resultRows);
 			AutoWrap(DISPATCH_PROPERTYGET, &resultRows, pUsedRange, L"Rows", 0);
 			VARIANT resultRowCount; VariantInit(&resultRowCount);
@@ -60,23 +65,24 @@ namespace {
 			int colCount = resultColCount.lVal;
 			SAFE_RELEASE(resultCols.pdispVal);
 
-			// 🚀 核心防爆装甲 1：物理硬截断！
-			// 如果读到 100 万行的幽灵数据，直接按在 10000 行摩擦！列数也腰斩到 100！
+			// 如果读到 100 万行的幽灵数据，直接按在 10000结束
 			if (rowCount > 10000) rowCount = 10000;
 			if (colCount > 100) colCount = 100;
 
-			int emptyRowList = 0; // 🚀 记录连续空行的计数器
+			int emptyRowList = 0; // 记录连续空行的计数器
 
-			for (int row = 1; row <= rowCount; ++row) {
-				// 🚀 核心防爆装甲 2：软熔断打断！
+			for (int row = 1; row <= rowCount; ++row)
+			{
 				// 如果连续 20 行全是空单元格，说明绝对掉进了用户的“格式污染区”，直接一脚踹出大循环！
-				if (emptyRowList > 20) {
+				if (emptyRowList > 20)
+				{
 					break;
 				}
 
 				bool rowHasData = false; // 标记这一行到底有没有真实数据
 
-				for (int col = 1; col <= colCount; ++col) {
+				for (int col = 1; col <= colCount; ++col)
+				{
 					VARIANT vRow, vCol;
 					vRow.vt = VT_I4; vRow.lVal = row;
 					vCol.vt = VT_I4; vCol.lVal = col;
@@ -84,18 +90,20 @@ namespace {
 					VARIANT resultCell; VariantInit(&resultCell);
 					HRESULT hr = AutoWrap(DISPATCH_PROPERTYGET, &resultCell, pSheet, L"Cells", 2, vCol, vRow);
 
-					if (SUCCEEDED(hr) && resultCell.pdispVal) {
+					if (SUCCEEDED(hr) && resultCell.pdispVal)
+					{
 						VARIANT cellText; VariantInit(&cellText);
 						hr = AutoWrap(DISPATCH_PROPERTYGET, &cellText, resultCell.pdispVal, L"Text", 0);
 
-						if (SUCCEEDED(hr) && cellText.vt == VT_BSTR && cellText.bstrVal != NULL) {
+						if (SUCCEEDED(hr) && cellText.vt == VT_BSTR && cellText.bstrVal != NULL)
+						{
 							std::wstring wText(cellText.bstrVal);
 							wText.erase(0, wText.find_first_not_of(L" \t\r\n"));
 							wText.erase(wText.find_last_not_of(L" \t\r\n") + 1);
 
 							if (!wText.empty()) {
 								outLines.push_back(wText);
-								rowHasData = true; // 🚀 只要读到任何文本，标记本行为有效！
+								rowHasData = true; // 只要读到任何文本，标记本行为有效！
 							}
 						}
 						VariantClear(&cellText);
@@ -103,13 +111,8 @@ namespace {
 					}
 				}
 
-				// 🚀 行结算：更新空行计数器
-				if (!rowHasData) {
-					emptyRowList++; // 这一行又是空的，累加！
-				}
-				else {
-					emptyRowList = 0; // 撞到真数据了，警报解除，归零！
-				}
+				// 更新空行计数器
+				emptyRowList = rowHasData ? 0 : emptyRowList + 1;
 			}
 			SAFE_RELEASE(pUsedRange);
 		}
@@ -144,7 +147,8 @@ std::vector<ParsedDoc> ExcelParser::extractTextBatch(
 	int totalFiles = static_cast<int>(filePaths.size());
 	int currentIdx = 0;
 
-	for (const auto& filePath : filePaths) {
+	for (const auto& filePath : filePaths)
+	{
 		std::filesystem::path fPath(filePath);
 		std::wstring fileName = fPath.filename().wstring();
 
@@ -157,13 +161,15 @@ std::vector<ParsedDoc> ExcelParser::extractTextBatch(
 
 		std::vector<std::wstring> currentFileLines;
 
-		if (SUCCEEDED(hr) && resultWorkbook.pdispVal) {
+		if (SUCCEEDED(hr) && resultWorkbook.pdispVal)
+		{
 			IDispatch* pWorkbook = resultWorkbook.pdispVal;
 			VARIANT resultSheet; VariantInit(&resultSheet);
 			AutoWrap(DISPATCH_PROPERTYGET, &resultSheet, pWorkbook, L"ActiveSheet", 0);
 			IDispatch* pSheet = resultSheet.pdispVal;
 
-			if (pSheet) {
+			if (pSheet)
+			{
 				ExtractSingleExcel(pSheet, currentFileLines);
 				SAFE_RELEASE(pSheet);
 			}
@@ -173,8 +179,9 @@ std::vector<ParsedDoc> ExcelParser::extractTextBatch(
 			SAFE_RELEASE(pWorkbook);
 		}
 
-		// 🚀 结构化装车
-		if (!currentFileLines.empty()) {
+		// 结构化装车
+		if (!currentFileLines.empty())
+		{
 			ParsedDoc doc;
 			doc.fileName = fileName;
 			doc.lines = currentFileLines;
@@ -193,8 +200,9 @@ std::vector<ParsedDoc> ExcelParser::extractTextBatch(
 	return allFiles;
 }
 
-std::vector<std::wstring> ExcelParser::extractText(const std::wstring& filePath) {
+std::vector<std::wstring> ExcelParser::extractText(const std::wstring& filePath)
+{
 	auto batchResult = extractTextBatch({ filePath }, nullptr);
-	if (!batchResult.empty()) return batchResult[0].lines; // 🚀 语义清晰
+	if (!batchResult.empty()) return batchResult[0].lines;
 	return {};
 }

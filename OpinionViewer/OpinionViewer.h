@@ -85,7 +85,6 @@ private:
 	bool extractImportData(std::vector<OpinionRecord>& outRecords, std::vector<FileMetaData>& outMetaData);
 
 	// --- 配置与状态维护 ---
-	void updateDefaultScanPathInIni(const QString& newPath);
 	void refreshTableView();
 
 private:

@@ -1,34 +1,21 @@
 ﻿#include "DbWorker.h"
 #include "sqlite3.h"
 #include <windows.h>
-#include <chrono>
-#include <ctime>
-#include <iomanip>
 #include <sstream>
 #include <iostream>
 #include "PublicUtils.h"
 
 DbWorker::DbWorker() : m_db(nullptr) {}
 
-DbWorker::~DbWorker() {
-	closeDatabase();
-}
+DbWorker::~DbWorker() {closeDatabase();}
 
-void DbWorker::closeDatabase() {
-	if (m_db) {
+void DbWorker::closeDatabase()
+{
+	if (m_db)
+	{
 		sqlite3_close(m_db);
 		m_db = nullptr;
 	}
-}
-
-std::wstring DbWorker::getCurrentDateTimeStr() {
-	auto now = std::chrono::system_clock::now();
-	std::time_t now_time = std::chrono::system_clock::to_time_t(now);
-	std::tm tm_struct;
-	::localtime_s(&tm_struct, &now_time);
-	std::wstringstream wss;
-	wss << std::put_time(&tm_struct, L"%Y-%m-%d %H:%M:%S");
-	return wss.str();
 }
 
 bool DbWorker::initDatabase(const std::wstring& dbPath) {
@@ -287,7 +274,7 @@ std::vector<OpinionRecord> DbWorker::searchOpinions(const std::wstring& keyword)
 }
 
 bool DbWorker::executeInsertLoop(sqlite3_stmt* stmt, const std::vector<OpinionRecord>& records) {
-	std::string timeUtf8 = StrUtil::wstring_to_utf8(getCurrentDateTimeStr());
+	std::string timeUtf8 = StrUtil::wstring_to_utf8(StrUtil::getCurrentDateTimeStr());
 
 	for (const auto& record : records) {
 		sqlite3_reset(stmt);

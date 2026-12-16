@@ -8,6 +8,7 @@ class OpinionCleaner {
 public:
 	static void loadConfig(const std::wstring& iniPath);
 	static std::wstring getDefaultScanPath();
+	static bool updateIniDefaultPath(const std::wstring& iniPath, const std::wstring& newPath);
 
 	static ParsedDoc clean(const ParsedDoc& rawDoc);
 	static std::vector<ParsedDoc> cleanBatch(const std::vector<ParsedDoc>& rawDocs);

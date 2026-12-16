@@ -24,7 +24,7 @@ int main(int argc, char* argv[])
 	// 🚀 挂载静默更新检查 
 	// 将当前版本号和 GitHub 仓库名传入，它会在后台静默请求，如果有新版本会自动弹窗
 	UpdateManager updater;
-	updater.checkUpdate("1.2.0", "OpinionViewer");
+	updater.checkUpdate("1.3.0", "OpinionViewer");
 
 	return app.exec();
 }

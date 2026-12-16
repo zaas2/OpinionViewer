@@ -108,6 +108,63 @@ std::wstring OpinionCleaner::getDefaultScanPath() {
 	return m_defaultScanPath;
 }
 
+bool OpinionCleaner::updateIniDefaultPath(const std::wstring& iniPath, const std::wstring& newPath) {
+	std::ifstream file(iniPath);
+	if (!file.is_open()) return false;
+
+	std::vector<std::string> lines;
+	std::string line;
+	bool inGeneral = false;
+	bool updated = false;
+
+	// 把我们要写入的新路径转成 UTF-8
+	std::string utf8NewPath = StrUtil::wstring_to_utf8(newPath);
+
+	while (std::getline(file, line)) {
+		// 剥离行尾可能的 \r (兼容 Windows CRLF 换行)
+		if (!line.empty() && line.back() == '\r') {
+			line.pop_back();
+		}
+
+		std::wstring wline = StrUtil::trim(StrUtil::utf8_to_wstring(line));
+
+		// 检查当前是不是在 [General] 节点下
+		if (!wline.empty() && wline[0] != L';' && wline[0] != L'#') {
+			if (wline.front() == L'[' && wline.back() == L']') {
+				inGeneral = (wline == L"[General]");
+			}
+			else if (inGeneral && !updated) {
+				// 如果在 General 下找到了目标键
+				if (wline.find(L"DefaultScanPath") == 0) {
+					size_t byteEqPos = line.find('=');
+					if (byteEqPos != std::string::npos) {
+						// 🚀 核心手术：保留等号和等号前面的所有内容，只把后面的路径换掉
+						line = line.substr(0, byteEqPos + 1) + utf8NewPath;
+						updated = true;
+					}
+				}
+			}
+		}
+		lines.push_back(line);
+	}
+	file.close();
+
+	// 只有当真正发生替换时，才执行磁盘写回
+	if (updated) {
+		std::ofstream outFile(iniPath);
+		if (!outFile.is_open()) return false;
+
+		for (const auto& l : lines) {
+			outFile << l << "\n"; // Windows 下 ofstream 会自动处理为 \r\n
+		}
+		outFile.close();
+
+		m_defaultScanPath = newPath;
+	}
+
+	return updated;
+}
+
 ParsedDoc OpinionCleaner::clean(const ParsedDoc& rawDoc) {
 	ParsedDoc cleanDoc;
 	cleanDoc.fileName = rawDoc.fileName; // 传承文件名
