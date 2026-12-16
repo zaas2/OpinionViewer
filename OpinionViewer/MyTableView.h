@@ -18,6 +18,7 @@
 #include <QPainter>
 #include <QStyledItemDelegate>
 #include <algorithm>
+#include <QPersistentModelIndex>
 
 // 假设你的这些自定义类在这些头文件里，保持不变
 #include "HoverInfoWidget.h"
@@ -228,6 +229,15 @@ public:
 	void setModel(QAbstractItemModel* model) override
 	{
 		QTableView::setModel(model);
+
+		if (model)
+		{
+			connect(model, &QAbstractItemModel::modelAboutToBeReset,this, [this]() { clearHoverState(); });
+			connect(model, &QAbstractItemModel::layoutAboutToBeChanged,this, [this]() { clearHoverState(); });
+			connect(model, &QAbstractItemModel::rowsAboutToBeRemoved,this, [this](const QModelIndex&, int, int) { clearHoverState(); });
+			connect(model, &QAbstractItemModel::rowsAboutToBeInserted,this, [this](const QModelIndex&, int, int) { clearHoverState(); });
+		}
+
 		setSelectionMode(m_multiSelectEnabled ? QAbstractItemView::ExtendedSelection : QAbstractItemView::SingleSelection);
 
 		if (this->selectionModel())
@@ -319,16 +329,23 @@ protected:
 
 	void leaveEvent(QEvent* event) override
 	{
-		m_lastHoveredRow = -1;
-		if (auto* d = qobject_cast<HighlightDelegate*>(itemDelegate())) {
-			d->setHoverRow(-1);
-		}
-		viewport()->update();
-
-		if (m_hoverWidget) {
-			m_hoverWidget->hideWidget();
-		}
+		clearHoverState();
 		QTableView::leaveEvent(event);
+	}
+
+	void clearHoverState()
+	{
+		if (m_hoverTimer)
+			m_hoverTimer->stop();
+
+		m_currentHoverIndex = QPersistentModelIndex();
+		m_lastHoveredRow = -1;
+
+		if (m_hoverWidget)
+			m_hoverWidget->hideWidget();
+
+		if (auto* d = qobject_cast<HighlightDelegate*>(itemDelegate()))
+			d->setHoverRow(-1);
 	}
 
 public:
@@ -497,5 +514,5 @@ private:
 	bool m_multiSelectEnabled = true;
 	QString m_originalTextOnEdit;
 	QTimer* m_hoverTimer = nullptr;
-	QModelIndex m_currentHoverIndex;
+	QPersistentModelIndex m_currentHoverIndex;
 };
